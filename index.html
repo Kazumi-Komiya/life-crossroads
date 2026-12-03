@@ -176,6 +176,8 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--red)}
 
 #title h1 small{display:block;font-size:.42em;letter-spacing:.2em;margin-top:6px;opacity:.9}
 
+button,.ch,.dpad button,#bA{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+
 /* overlays */
 .ov{position:fixed;inset:0;background:#1a0f1fcc;display:grid;place-items:center;padding:14px;z-index:30}
 .sbox{width:min(640px,100%);max-height:94vh;overflow:auto;background:var(--win);color:var(--winInk);border:4px solid var(--cc,var(--gold));border-radius:20px;padding:18px;display:grid;grid-template-columns:130px minmax(0,1fr);gap:16px;animation:pop .25s ease-out}
@@ -1410,7 +1412,7 @@ async function step(d,bump=true){
  await wait(170);p.classList.remove('walking');p.classList.add('idle');moving=false;
  if(M.D.onStep)await M.D.onStep(tx,ty);
  return true}
-async function interact(e){if(S.lock||!e)return;S.lock=true;try{sfx.click();await e.act(e)}finally{S.lock=false;ui()}}
+async function interact(e){if(S.lock||!e)return;S.lock=true;if(e.id)S.lastAct=e.id;try{sfx.click();await e.act(e)}finally{S.lock=false;ui()}}
 function facing(){const [dx,dy]=DIRS[S.face||'down'];let e=entAt(S.x+dx,S.y+dy);if(e)return e;for(const k in DIRS){const [a,b]=DIRS[k];e=entAt(S.x+a,S.y+b);if(e){S.face=k;return e}}return null}
 function bfs(tx,ty,adj){const key=(x,y)=>y*M.w+x,prev=new Map([[key(S.x,S.y),-1]]),q=[[S.x,S.y]];
  const goal=(x,y)=>adj?Math.abs(x-tx)+Math.abs(y-ty)===1:x===tx&&y===ty;
@@ -1595,6 +1597,8 @@ async function battle(c){
      const pr=(c.prio||[]).find(id=>st.talks&&cand.some(t=>t.id===id));if(pr)cand=cand.filter(t=>t.id===pr);
      if(!cand.length)cand=THREADS.filter(t=>t.st===lv);
      const seen=o.seenT||[];if(!c.seq){const f2=cand.filter(t=>(!t.rt||(S.chapter===2&&t.rt===S.route))&&(!t.tp||t.tp===o.type));if(f2.length)cand=f2}
+     // お会計の話題はデートの終わりだけ（最後の2ターン）
+     if(!c.seq){const late=st.turn>=c.turns-1,c2=late&&cand.some(t=>t.id==='pay')?cand.filter(t=>t.id==='pay'):cand.filter(t=>t.id!=='pay');if(c2.length)cand=c2}
      const pri=t=>(seen.includes(t.id)?4:0)+(t.rt||t.tp?0:1);cand=cand.sort(()=>R()-.5).sort((x,y)=>pri(x)-pri(y));const th=cand[0];if(!th){st.node=null}else{
      st.usedT.push(th.st===2?th.id:th.id+th.st);o.seenT=[...seen,th.id].slice(-14);st.node=th.n;st.raw=!!th.raw;first=true;st.combo=0;st.curAx=th.ax||null;st.lastT=th.id==='like'&&th.st===1?'like1':th.id}}
     const nd=st.node,O=[0,1,2,3].sort(()=>R()-.5).map(k=>nd.o[k]);
@@ -2078,8 +2082,10 @@ async function restartCard(kind){const pt=S.ptn;if(!pt||S.chapter!==2)return 'st
 /* ---------- A button ---------- */
 const AKIND={npc:'話す',door:'入る',chest:'開ける',gate:'進む',spot:'調べる'};
 function nearEnt(){if(!M||!S)return null;const [dx,dy]=DIRS[S.face||'down'];let e=entAt(S.x+dx,S.y+dy);if(e)return e;for(const k in DIRS){const [a,b]=DIRS[k];e=entAt(S.x+a,S.y+b);if(e)return e}return null}
-function aState(){const e=nearEnt();if(e)return {k:'talk',e,l:AKIND[e.kind]||'話す',n:e.name};
- const q=curQ(),t=q&&q.tg?q.tg():null;if(t&&t.map===S.map)return {k:'go',t,l:'目的地へ',n:'「！」まで自動で歩く'};return {k:'menu',l:'メニュー',n:''}}
+function aState(){const e=nearEnt(),q=curQ(),t=q&&q.tg?q.tg():null;
+ if(S.lastAct&&(!e||e.id!==S.lastAct))S.lastAct=null;
+ // 話し終えた相手の前では、次の目的地へ向かう（同じ相手に何度も話しかけてしまわないように）
+ if(e&&!(e.id===S.lastAct&&t&&t.map===S.map&&!(t.x===e.x&&t.y===e.y)))return {k:'talk',e,l:AKIND[e.kind]||'話す',n:e.name};if(t&&t.map===S.map)return {k:'go',t,l:'目的地へ',n:'「！」まで自動で歩く'};return {k:'menu',l:'メニュー',n:''}}
 function updA(){const b=$('#bA');if(!b||!S||!M)return;const a=aState();b.innerHTML=`A<small>${esc(a.l)}</small>`;b.title=a.n?`${a.l}：${a.n}`:a.l;
  const h=$('#ahint');if(h)h.textContent=a.k==='talk'?`A：${a.n}に${a.l==='話す'?'話しかける':a.l}`:a.k==='go'?'A：「！」の目的地まで自動で歩きます':'A：メニュー（どうぐ・目的の確認）'}
 async function aPress(){if(!S||S.lock||S.paused||!M)return;const a=aState();
